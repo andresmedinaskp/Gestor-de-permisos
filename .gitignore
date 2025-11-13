@@ -1,0 +1,11 @@
+# Entorno virtual de Python
+.venv/
+
+# Carpetas de compilación o distribución
+dist/
+build/
+__pycache__/
+static
+templates
+# Archivo de configuración privado
+configuracion.ini

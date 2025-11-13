@@ -1,0 +1,4 @@
+No, el botón "Aplicar Permisos" de la ventana principal y el de la ventana "Aplicar Permisos" 
+son diferentes. El botón en la ventana principal (btn_asignar_permisos) abre la ventana para 
+seleccionar y aplicar permisos, mientras que el botón en la ventana "Aplicar Permisos" 
+(btn_aplicar) aplica los permisos seleccionados a los usuarios seleccionados.
