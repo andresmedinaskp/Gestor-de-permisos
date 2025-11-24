@@ -19,7 +19,7 @@ class MainWindow(QMainWindow):
         self.load_initial_config()
     
     def setup_ui(self):
-        self.setWindowTitle("Gestor de Permisos Firebird - Versión 4.0")
+        self.setWindowTitle("Gestor de Permisos Firebird - Versión 4.1")
         self.setFixedSize(900, 700)
         
         central_widget = QWidget()
@@ -174,6 +174,11 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.config_btn)
         
         layout.addStretch()
+
+        self.clean_nulls_btn = QPushButton("Eliminar Nulos")
+        self.clean_nulls_btn.clicked.connect(self.run_clean_nulls)
+        layout.addWidget(self.clean_nulls_btn)
+
         
         # Información de estado
         self.status_label = QLabel("Desconectado")
@@ -327,3 +332,41 @@ class MainWindow(QMainWindow):
         stylesheet = self.theme_manager.get_stylesheet(theme_name)
         self.setStyleSheet(stylesheet)
         self.theme_switch.set_theme(theme_name)
+
+    def run_clean_nulls(self):
+        if not self.db_manager:
+            QMessageBox.warning(self, "Advertencia", "No hay conexión a la base de datos")
+            return
+
+        try:
+            # 1. Actualizar el procedimiento (si tienes permisos)
+            try:
+                self.db_manager.update_buscar_nulos_procedure()
+            except Exception:
+                pass  # Si no tiene permisos, solo continúa (el SP ya existe)
+
+            # 2. Ejecutar limpieza real
+            reporte = self.db_manager.clean_all_nulls()
+
+            # 3. Filtrar la tabla prohibida
+            reporte = [r for r in reporte if r[0].upper() != "TEM_CARGAINICIAL4505"]
+
+            # 4. Si no hay nada que mostrar
+            if not reporte:
+                QMessageBox.information(self, "Resultado", "No hay nulos por eliminar.")
+                return
+
+            # 5. Construcción del mensaje final
+            msg = ""
+            for tabla, campo, cantidad, eliminados in reporte:
+                msg += (
+                    f"Tabla: {tabla}\n"
+                    f"Campo: {campo}\n"
+                    f"Cantidad de nulos encontrados: {cantidad}\n"
+                    f"Registros eliminados: {eliminados}\n\n"
+                )
+
+            QMessageBox.information(self, "Resultado", msg)
+
+        except Exception as e:
+            QMessageBox.critical(self, "Error", str(e))

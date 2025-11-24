@@ -143,3 +143,109 @@ class DatabaseManager:
             return True
         except Exception:
             return False
+    
+    def update_buscar_nulos_procedure(self):
+        """Actualiza o crea el procedimiento BUSCAR_NULOS en la base de datos."""
+        sql = """
+        
+        CREATE OR ALTER PROCEDURE BUSCAR_NULOS  
+        RETURNS (
+            VR_NOM_TABLA VARCHAR (100) CHARACTER SET NONE,
+            VR_NOM_CAMPO VARCHAR (100) CHARACTER SET NONE,
+            VR_CANTIDAD INTEGER
+        )
+        AS
+        DECLARE VARIABLE V_NOMBRE_TABLA VARCHAR(100);
+        DECLARE VARIABLE V_NOM_CAMPO   VARCHAR(100);
+        BEGIN
+            FOR 
+                SELECT 
+                    TRIM(RF.RDB$RELATION_NAME),
+                    TRIM(RF.RDB$FIELD_NAME)
+                FROM RDB$RELATION_FIELDS RF
+                WHERE RF.RDB$SYSTEM_FLAG = 0 
+                AND RF.RDB$VIEW_CONTEXT IS NULL
+                AND RF.RDB$RELATION_NAME NOT LIKE '%$%'
+                AND RF.RDB$FIELD_POSITION = 0
+                INTO :V_NOMBRE_TABLA, :V_NOM_CAMPO
+            DO
+            BEGIN
+                EXECUTE STATEMENT 
+                    'SELECT COUNT(*) FROM ' || V_NOMBRE_TABLA ||
+                    ' WHERE ' || V_NOM_CAMPO || ' IS NULL'
+                INTO :VR_CANTIDAD;
+
+                IF (VR_CANTIDAD > 0) THEN
+                BEGIN
+                    VR_NOM_TABLA = V_NOMBRE_TABLA;
+                    VR_NOM_CAMPO = V_NOM_CAMPO;
+                    SUSPEND;
+                END
+            END
+        END^
+        
+        """
+
+        try:
+            conn = self._connect()
+            cur = conn.cursor()
+            for stmt in sql.split("^"):
+                if stmt.strip():
+                    cur.execute(stmt)
+            conn.commit()
+            conn.close()
+            return True
+        except Exception as e:
+            raise Exception(f"Error actualizando procedimiento BUSCAR_NULOS: {str(e)}")
+
+    
+    def get_null_results(self):
+        """Ejecuta el SP BUSCAR_NULOS. Si no retorna filas, no hay nulos."""
+        try:
+            conn = self._connect()
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM BUSCAR_NULOS")
+            data = cur.fetchall()
+            conn.close()
+            return data
+
+        except Exception as e:
+            if "op_fetch_response" in str(e) or "op_code = 0" in str(e):
+                return []  # No se encontraron nulos
+            raise Exception(f"Error ejecutando BUSCAR_NULOS: {str(e)}")
+
+        
+    def delete_nulls(self, table: str, field: str) -> int:
+        """Elimina registros NULL excepto la tabla TEM_CARGAINICIAL4505."""
+        if table.upper() == "TEM_CARGAINICIAL4505":
+            return 0
+
+        try:
+            conn = self._connect()
+            cur = conn.cursor()
+            sql = f"DELETE FROM {table} WHERE {field} IS NULL"
+            cur.execute(sql)
+            eliminados = cur.rowcount
+            conn.commit()
+            conn.close()
+            return eliminados
+        except Exception as e:
+            raise Exception(f"Error eliminando nulos en {table}.{field}: {str(e)}")
+
+    def clean_all_nulls(self):
+        """
+        Ejecuta BUSCAR_NULOS y elimina nulos según las reglas.
+        Retorna: tabla, campo, encontrados, eliminados.
+        """
+        resultados = self.get_null_results()
+        reporte = []
+
+        for tabla, campo, cantidad in resultados:
+            eliminados = 0
+
+            if cantidad > 0:  # solo si hay nulos
+                eliminados = self.delete_nulls(tabla, campo)
+
+            reporte.append((tabla, campo, cantidad, eliminados))
+
+        return reporte
